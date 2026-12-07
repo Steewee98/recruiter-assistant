@@ -767,10 +767,10 @@ def test_gli_omonimi_nella_zona_si_saltano():
     assert db.sql.count("?") == len(db.valori)
 
 
-def test_il_giro_di_sabia_e_spento_quello_di_firdaous_no():
-    """Stefano, 28/11/2026: si cerca solo per Firdaous."""
+def test_sono_accesi_i_giri_di_sabia_e_di_firdaous():
+    """Stefano, 7/12/2026: si cerca di nuovo per tutti e due."""
     from services import loop_giornaliero as L
-    assert [b.codice for b in L.bersagli_accesi()] == ["firdaous"]
+    assert [b.codice for b in L.bersagli_accesi()] == ["sabia", "firdaous"]
 
 
 if __name__ == "__main__":

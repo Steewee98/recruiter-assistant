@@ -10,9 +10,23 @@ import re
 import logging
 
 # Model ID Claude Opus 4.7
-CLAUDE_MODEL = "claude-sonnet-4-5"
+# claude-sonnet-4-5 è stato ritirato il 30/11/2026: dal 1/12 ogni giro
+# notturno si fermava con «l'AI non risponde» (errore 404 sul modello).
+CLAUDE_MODEL = "claude-sonnet-5-5"
 
 logger = logging.getLogger(__name__)
+
+
+def testo_risposta(risposta) -> str:
+    """Il testo della risposta, unendo solo i blocchi di tipo «text».
+
+    I modelli nuovi possono mettere prima un blocco di ragionamento (thinking)
+    che non ha .text: leggere content[0].text alla cieca farebbe fallire
+    l'analisi. Se non c'è testo restituisce stringa vuota (il chiamante la
+    tratta come risposta non valida).
+    """
+    return "".join(getattr(b, "text", "") for b in (risposta.content or [])
+                   if getattr(b, "type", "") == "text").strip()
 
 
 def get_client():
@@ -221,7 +235,7 @@ def analizza_profilo_linkedin(testo_profilo: str, tipo_profilo: str, impostazion
     }
     try:
         risposta = _chiama_api("analizza_profilo_linkedin", payload)
-        testo = risposta.content[0].text.strip()
+        testo = testo_risposta(risposta)
         if testo.startswith("```"):
             testo = testo.split("```")[1]
             if testo.startswith("json"):
@@ -283,7 +297,7 @@ def analizza_profilo_arricchito(
     }
     try:
         risposta = _chiama_api("analizza_profilo_arricchito", payload)
-        testo = risposta.content[0].text.strip()
+        testo = testo_risposta(risposta)
         if testo.startswith("```"):
             testo = testo.split("```")[1]
             if testo.startswith("json"):
@@ -525,7 +539,7 @@ def rigenera_messaggio_outreach(testo_profilo: str, messaggio_attuale: str, istr
         "messages":   [{"role": "user", "content": clean_text(prompt)}],
     }
     risposta = _chiama_api("rigenera_messaggio_outreach", payload)
-    return risposta.content[0].text.strip()
+    return testo_risposta(risposta)
 
 
 def rigenera_messaggio_followup(candidato: dict, messaggio_attuale: str, istruzioni: str = "") -> str:
@@ -567,7 +581,7 @@ def rigenera_messaggio_followup(candidato: dict, messaggio_attuale: str, istruzi
         "messages":   [{"role": "user", "content": clean_text(prompt)}],
     }
     risposta = _chiama_api("rigenera_messaggio_followup", payload)
-    return risposta.content[0].text.strip()
+    return testo_risposta(risposta)
 
 
 def genera_messaggio_followup(candidato: dict) -> str:
@@ -589,7 +603,7 @@ def genera_messaggio_followup(candidato: dict) -> str:
         "messages":   [{"role": "user", "content": clean_text(prompt)}],
     }
     risposta = _chiama_api("genera_messaggio_followup", payload)
-    return risposta.content[0].text.strip()
+    return testo_risposta(risposta)
 
 
 def genera_prompt_immagine(testo_post: str, tema: str, tono: str, prompt_custom: str = "") -> str:
@@ -621,7 +635,7 @@ def genera_prompt_immagine(testo_post: str, tema: str, tono: str, prompt_custom:
         "messages":   [{"role": "user", "content": clean_text(prompt)}],
     }
     risposta = _chiama_api("genera_prompt_immagine", payload)
-    return risposta.content[0].text.strip()
+    return testo_risposta(risposta)
 
 
 def modifica_variante_linkedin(testo_attuale: str, richiesta: str) -> str:
@@ -644,7 +658,7 @@ def modifica_variante_linkedin(testo_attuale: str, richiesta: str) -> str:
         "messages":   [{"role": "user", "content": clean_text(prompt)}],
     }
     risposta = _chiama_api("modifica_variante_linkedin", payload)
-    return risposta.content[0].text.strip()
+    return testo_risposta(risposta)
 
 
 def genera_contenuti_linkedin(tema: str, tono: str, profilo: str,
@@ -720,7 +734,7 @@ def genera_contenuti_linkedin(tema: str, tono: str, profilo: str,
     }
     try:
         risposta = _chiama_api("genera_contenuti_linkedin", payload)
-        testo = risposta.content[0].text.strip()
+        testo = testo_risposta(risposta)
         if testo.startswith("```"):
             testo = testo.split("```")[1]
             if testo.startswith("json"):
@@ -787,7 +801,7 @@ def interpreta_query_ricerca(query: str) -> dict:
 
     try:
         risposta = _chiama_api("interpreta_query_ricerca", payload)
-        testo = risposta.content[0].text.strip()
+        testo = testo_risposta(risposta)
         if testo.startswith("```"):
             testo = testo.split("```")[1]
             if testo.startswith("json"):
@@ -864,7 +878,7 @@ def triangola_profilo(candidato: dict, ocf: dict, riconoscimenti: dict) -> dict:
         "messages": [{"role": "user", "content": clean_text(prompt)}],
     }
     risposta = _chiama_api("triangola_profilo", payload)
-    testo = risposta.content[0].text.strip()
+    testo = testo_risposta(risposta)
     if testo.startswith("```"):
         testo = testo.split("```")[1]
         if testo.startswith("json"):

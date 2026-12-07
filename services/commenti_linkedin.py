@@ -481,10 +481,10 @@ def _scrivi_con_argon(prompt: str):
     # client si costruisce con get_client(), non è un oggetto già pronto nel
     # modulo. Sbagliare questo nome voleva dire che in produzione la scrittura
     # del commento falliva ogni volta.
-    from ai_helpers import get_client, CLAUDE_MODEL
+    from ai_helpers import get_client, CLAUDE_MODEL, testo_risposta
     r = get_client().messages.create(model=CLAUDE_MODEL, max_tokens=400,
                                      messages=[{"role": "user", "content": prompt}])
-    return r.content[0].text.strip(), "claude"
+    return testo_risposta(r), "claude"
 
 
 def genera_proposta(urn: str, riprova: bool = True) -> dict:

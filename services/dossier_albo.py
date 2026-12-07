@@ -443,4 +443,5 @@ def _sintesi_ai(dossier: dict) -> str:
         "system": system,
         "messages": [{"role": "user", "content": "\n".join(fatti)}],
     })
-    return risposta.content[0].text.strip() if risposta.content else ""
+    from ai_helpers import testo_risposta
+    return testo_risposta(risposta)

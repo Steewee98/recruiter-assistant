@@ -149,10 +149,7 @@ class Bersaglio:
 SABIA = Bersaglio(
     codice="sabia", gestore="", ruoli=tuple(RUOLI_LINKEDIN),
     eta_minima=ETA_MINIMA, chi="nell'albo di Roma e dintorni sopra i 30 anni",
-    # Spento il 28/11/2026 su richiesta di Stefano: per Salvatore i nomi
-    # arrivano (10 su 10 stanotte), per Firdaous no. Si spende solo per lei.
-    # Per riaccenderlo basta togliere questa riga.
-    acceso=False,
+    # Spento il 28/11/2026, riacceso il 7/12/2026 su richiesta di Stefano.
 )
 FIRDAOUS = Bersaglio(
     # Dal 28/11/2026 (Stefano: «basta che abbiano l'OCF e siano di Roma e
