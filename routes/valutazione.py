@@ -160,6 +160,7 @@ def analizza_stream():
     # Recupera linkedin_url e dati_proxycurl cached dal DB (se candidato noto)
     linkedin_url           = linkedin_url_esplicito
     dati_proxycurl_cached  = None
+    mittente               = None   # None = deciso dal tipo di profilo
 
     _url_re = re.compile(r"https?://(?:www\.)?linkedin\.com/in/[\w\-]+/?")
 
@@ -167,11 +168,13 @@ def analizza_stream():
         try:
             db = get_db()
             row = db.execute(
-                "SELECT profilo_linkedin, dati_proxycurl FROM candidati WHERE id = ?",
+                "SELECT profilo_linkedin, dati_proxycurl, gestore FROM candidati WHERE id = ?",
                 (candidato_id,),
             ).fetchone()
             db.close()
             if row:
+                # Chi firma il messaggio: il gestore del candidato, se assegnato
+                mittente = row.get("gestore") or None
                 # Usa URL dal DB solo se non già fornito esplicitamente dal frontend
                 if not linkedin_url:
                     lurl = row.get("profilo_linkedin") or ""
@@ -199,6 +202,7 @@ def analizza_stream():
             linkedin_url=linkedin_url,
             dati_proxycurl_cached=dati_proxycurl_cached,
             punteggio_forzato=punteggio_forzato,
+            mittente=mittente,
         ):
             # Intercetta l'evento interno _proxycurl_data: salva in DB, non inviare al browser
             if '"_proxycurl_data"' in chunk:
@@ -374,6 +378,10 @@ def cerca_per_nome():
 @valutazione_bp.route("/valutazione/poll_run/<run_id>")
 def poll_run(run_id):
     """Controlla lo stato di una run Apify e, se completata, restituisce i risultati."""
+    # Gli ID di Apify sono solo lettere e numeri: qualsiasi altra cosa (?, .., %)
+    # cambierebbe la richiesta che il server fa ad Apify con la nostra chiave.
+    if not re.fullmatch(r"[A-Za-z0-9]{1,40}", run_id or ""):
+        return jsonify({"errore": "ID della ricerca non valido."}), 400
     api_key = os.environ.get("APIFY_API_KEY", "")
 
     try:
@@ -394,7 +402,9 @@ def poll_run(run_id):
             return jsonify({"errore": f"Run terminata con stato: {status}"}), 500
 
         # Recupera i risultati dal dataset
-        dataset_id = run.get("defaultDatasetId")
+        dataset_id = run.get("defaultDatasetId") or ""
+        if not re.fullmatch(r"[A-Za-z0-9]{1,40}", dataset_id):
+            return jsonify({"errore": "Risposta di Apify senza dataset valido."}), 502
         dr = requests.get(
             f"{APIFY_BASE}/datasets/{dataset_id}/items",
             headers={"Authorization": f"Bearer {api_key}"},
@@ -488,5 +498,19 @@ def rigenera_messaggio():
     if not messaggio_attuale:
         return jsonify({"errore": "Nessun messaggio da rielaborare"}), 400
 
-    nuovo_messaggio = rigenera_messaggio_outreach(testo_profilo, messaggio_attuale, istruzioni)
+    # Chi firma: il gestore del candidato se la pagina lo conosce, altrimenti
+    # la regola del tipo di profilo (A = Salvatore, B = Firdaous).
+    from ai_helpers import mittente_da_tipo
+    mittente = None
+    candidato_id = dati.get("candidato_id")
+    if candidato_id:
+        db = get_db()
+        try:
+            r = db.execute("SELECT gestore FROM candidati WHERE id = ?", (candidato_id,)).fetchone()
+        finally:
+            db.close()
+        mittente = (r or {}).get("gestore") or None
+    if not mittente:
+        mittente = mittente_da_tipo(dati.get("tipo_profilo") or "A")
+    nuovo_messaggio = rigenera_messaggio_outreach(testo_profilo, messaggio_attuale, istruzioni, mittente)
     return jsonify({"messaggio": nuovo_messaggio})

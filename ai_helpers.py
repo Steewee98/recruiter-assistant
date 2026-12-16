@@ -29,6 +29,36 @@ def testo_risposta(risposta) -> str:
                    if getattr(b, "type", "") == "text").strip()
 
 
+# Chi firma i messaggi ai contatti. Dal 16/12/2026 (Stefano): i messaggi per i
+# contatti di Salvatore suonavano da selezionatore («mi occupo di selezione»),
+# ma lui è un area manager che guida una squadra, non un recruiter. Firdaous
+# invece è davvero una recruiter: per lei le istruzioni restano quelle di prima.
+VOCI_MITTENTE = {
+    "Salvatore Sabia": (
+        "Il messaggio lo scrive e lo firma in prima persona Salvatore Sabia, area manager "
+        "a Roma nella consulenza finanziaria: guida una squadra di consulenti finanziari e "
+        "scrive da manager e da collega con tanti anni di mestiere, NON da selezionatore. "
+        "Vietate le frasi da recruiter o da agenzia: «mi occupo di selezione», «seguo percorsi», "
+        "«cerco profili», «ricerca di profili», «opportunità» (di carriera, di lavoro o nel "
+        "settore), «confronto riservato», «posizione aperta». Proponi invece uno scambio tra "
+        "professionisti: come lavora oggi, il mestiere del consulente, un caffè o una chiacchierata "
+        "fra colleghi della piazza di Roma. Non nominare la sua rete o la sua banca. Del lei, "
+        "tono diretto e cordiale, niente trattino lungo."
+    ),
+}
+
+
+def mittente_da_tipo(tipo_profilo: str) -> str:
+    """Regola storica: profilo A = contatti di Salvatore, B = di Firdaous."""
+    return "Salvatore Sabia" if tipo_profilo == "A" else "Firdaous Filahi"
+
+
+def istruzioni_mittente(mittente: str) -> str:
+    """Il blocco da aggiungere al prompt; vuoto se per quel mittente non serve."""
+    voce = VOCI_MITTENTE.get((mittente or "").strip())
+    return f"\nCHI FIRMA IL MESSAGGIO: {voce}\n\n" if voce else ""
+
+
 def get_client():
     """Crea e restituisce il client Anthropic."""
     return anthropic.Anthropic(api_key=os.environ.get("ANTHROPIC_API_KEY"))
@@ -142,7 +172,8 @@ def test_connessione_api() -> dict:
         return {"ok": False, "errore": str(e)}
 
 
-def analizza_profilo_linkedin(testo_profilo: str, tipo_profilo: str, impostazioni: dict = None) -> dict:
+def analizza_profilo_linkedin(testo_profilo: str, tipo_profilo: str, impostazioni: dict = None,
+                              mittente: str = None) -> dict:
     """
     Analizza un profilo LinkedIn e restituisce valutazione strutturata.
     tipo_profilo: 'A' = Senior, 'B' = Under 35
@@ -209,6 +240,7 @@ def analizza_profilo_linkedin(testo_profilo: str, tipo_profilo: str, impostazion
         "Sei un esperto recruiter nel settore della consulenza finanziaria e bancaria.\n"
         "Analizza il seguente profilo LinkedIn per valutarne la compatibilita con questo target:\n\n"
         f"{descrizione_profilo}{istr_punteggio}\n\n"
+        f"{istruzioni_mittente(mittente or mittente_da_tipo(tipo_profilo))}"
         "PROFILO LINKEDIN:\n"
         f"{testo_profilo}\n\n"
         "Fornisci la tua analisi ESCLUSIVAMENTE nel seguente formato JSON valido, senza testo aggiuntivo:\n"
@@ -251,6 +283,7 @@ def analizza_profilo_arricchito(
     tipo_profilo: str,
     dati_prx: dict,
     dati_base: dict,
+    mittente: str = None,
 ) -> dict:
     """
     Seconda analisi Claude con dati Proxycurl arricchiti.
@@ -272,6 +305,7 @@ def analizza_profilo_arricchito(
         f"ANALISI BASE:\n{base_str}\n\n"
         f"TESTO PROFILO:\n{clean_text(testo_profilo)[:1500]}\n\n"
         f"DATI ARRICCHITI PROXYCURL:\n{testo_prx}\n\n"
+        f"{istruzioni_mittente(mittente or mittente_da_tipo(tipo_profilo))}"
         "Fornisci una valutazione predittiva completa ESCLUSIVAMENTE in questo formato JSON valido:\n"
         "{\n"
         '  "punteggio_finale": <1-10, aggiornato con tutti i dati>,\n'
@@ -319,6 +353,7 @@ def analizza_profilo_linkedin_stream(
     linkedin_url: str = None,
     dati_proxycurl_cached: dict = None,
     punteggio_forzato: int = None,
+    mittente: str = None,
 ):
     """
     Versione streaming di analizza_profilo_linkedin().
@@ -358,7 +393,7 @@ def analizza_profilo_linkedin_stream(
                     dati_prx = arricchisci_profilo(linkedin_url)
                     print(f"=== ENRICHLAYER DONE: campi={len(dati_prx) if dati_prx else 0} ===", flush=True)
                 if dati_prx:
-                    enriched = analizza_profilo_arricchito(testo_profilo, tipo_profilo, dati_prx, risultato)
+                    enriched = analizza_profilo_arricchito(testo_profilo, tipo_profilo, dati_prx, risultato, mittente)
                     if enriched:
                         risultato.update(enriched)
                         risultato["arricchito"] = True
@@ -420,6 +455,7 @@ def analizza_profilo_linkedin_stream(
         "Sei un esperto recruiter nel settore della consulenza finanziaria e bancaria.\n"
         "Analizza il seguente profilo LinkedIn per valutarne la compatibilita con questo target:\n\n"
         f"{descrizione_profilo}{istr_punteggio}\n\n"
+        f"{istruzioni_mittente(mittente or mittente_da_tipo(tipo_profilo))}"
         "PROFILO LINKEDIN:\n"
         f"{testo_profilo}\n\n"
         "Fornisci la tua analisi ESCLUSIVAMENTE nel seguente formato JSON valido, senza testo aggiuntivo:\n"
@@ -479,7 +515,7 @@ def analizza_profilo_linkedin_stream(
                     print(f"=== ENRICHLAYER SKIP: nessun linkedin_url disponibile ===", flush=True)
 
                 if dati_prx:
-                    enriched = analizza_profilo_arricchito(testo_profilo, tipo_profilo, dati_prx, risultato)
+                    enriched = analizza_profilo_arricchito(testo_profilo, tipo_profilo, dati_prx, risultato, mittente)
                     if enriched:
                         risultato.update(enriched)
                         risultato["arricchito"] = True
@@ -506,7 +542,8 @@ def analizza_profilo_linkedin_stream(
         yield f"data: {json.dumps({'type': 'errore', 'messaggio': messaggio_errore_ai(e)})}\n\n"
 
 
-def rigenera_messaggio_outreach(testo_profilo: str, messaggio_attuale: str, istruzioni: str = "") -> str:
+def rigenera_messaggio_outreach(testo_profilo: str, messaggio_attuale: str, istruzioni: str = "",
+                                mittente: str = "") -> str:
     """Rigenera il messaggio di outreach (nuova variante o riscritto con istruzioni)."""
     testo_profilo    = clean_text(testo_profilo)
     messaggio_attuale = clean_text(messaggio_attuale)
@@ -516,6 +553,7 @@ def rigenera_messaggio_outreach(testo_profilo: str, messaggio_attuale: str, istr
         prompt = (
             "Sei un recruiter esperto. Riscrivi il seguente messaggio di outreach LinkedIn\n"
             f"seguendo queste istruzioni: {istruzioni}\n\n"
+            f"{istruzioni_mittente(mittente)}"
             "MESSAGGIO ATTUALE:\n"
             f"{messaggio_attuale}\n\n"
             "PROFILO DEL CANDIDATO (contesto):\n"
@@ -526,6 +564,7 @@ def rigenera_messaggio_outreach(testo_profilo: str, messaggio_attuale: str, istr
         prompt = (
             "Sei un recruiter esperto. Genera una NUOVA variante del messaggio di outreach LinkedIn\n"
             "per questo candidato. Deve essere diversa dalla versione precedente, mantenendo tono professionale e umano.\n\n"
+            f"{istruzioni_mittente(mittente)}"
             "PROFILO DEL CANDIDATO:\n"
             f"{testo_profilo[:500]}\n\n"
             "VERSIONE PRECEDENTE (da cui differenziarti):\n"
@@ -558,6 +597,7 @@ def rigenera_messaggio_followup(candidato: dict, messaggio_attuale: str, istruzi
         prompt = (
             "Sei un recruiter esperto. Riscrivi questo messaggio di follow-up LinkedIn\n"
             f"seguendo queste istruzioni: {istruzioni}\n\n"
+            f"{istruzioni_mittente(candidato.get('gestore'))}"
             "MESSAGGIO ATTUALE:\n"
             f"{messaggio_attuale}\n\n"
             "CONTESTO CANDIDATO:\n"
@@ -568,6 +608,7 @@ def rigenera_messaggio_followup(candidato: dict, messaggio_attuale: str, istruzi
         prompt = (
             "Sei un recruiter esperto. Genera una NUOVA variante del messaggio di follow-up\n"
             "LinkedIn, diversa dalla precedente, per questo candidato.\n\n"
+            f"{istruzioni_mittente(candidato.get('gestore'))}"
             "CONTESTO CANDIDATO:\n"
             f"{contesto}\n\n"
             "VERSIONE PRECEDENTE (da cui differenziarti):\n"
@@ -588,6 +629,7 @@ def genera_messaggio_followup(candidato: dict) -> str:
     """Genera un messaggio di follow-up personalizzato per un candidato."""
     prompt = (
         "Sei un recruiter esperto. Scrivi un breve messaggio di follow-up LinkedIn per questo candidato.\n\n"
+        f"{istruzioni_mittente(candidato.get('gestore'))}"
         f"Candidato: {candidato['nome']} {candidato['cognome']}\n"
         f"Ruolo attuale: {candidato.get('ruolo_attuale', 'N/D')}\n"
         f"Azienda: {candidato.get('azienda', 'N/D')}\n"

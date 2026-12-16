@@ -1613,7 +1613,9 @@ async function chiamaRigenera(istruzioni) {
         var risposta = await fetch('/valutazione/rigenera_messaggio', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ testo_profilo: testoProfiloCorrente, messaggio_attuale: messaggioAttuale, istruzioni: istruzioni })
+            body: JSON.stringify({ testo_profilo: testoProfiloCorrente, messaggio_attuale: messaggioAttuale, istruzioni: istruzioni,
+                candidato_id: document.getElementById('candidato-id').value || null,
+                tipo_profilo: (document.querySelector('input[name="tipo_profilo"]:checked') || {}).value || null })
         });
         var dati = await jsonSicuro(risposta);
         if (!risposta.ok) throw new Error(dati.errore || 'Errore');

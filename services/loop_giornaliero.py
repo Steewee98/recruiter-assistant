@@ -723,7 +723,7 @@ def _analizza(profilo: dict, linkedin: dict, bersaglio: Bersaglio = SABIA) -> di
         "ruolo": linkedin.get("ruolo", ""), "sommario": linkedin.get("sommario", ""),
         "url": linkedin.get("linkedin", ""),
     })
-    return analizza_profilo_linkedin(testo, tipo, imp)
+    return analizza_profilo_linkedin(testo, tipo, imp, mittente=_gestore(tipo, bersaglio))
 
 
 def _importa(profilo: dict, linkedin: dict, analisi: dict, bersaglio: Bersaglio = SABIA):

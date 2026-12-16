@@ -86,7 +86,7 @@ class _finto_mondo:
 
         prova = self
 
-        def ai(testo, tipo, imp=None):
+        def ai(testo, tipo, imp=None, mittente=None):
             prova.analisi_fatte.append((testo, tipo))
             punteggio = 4 if "Carla" in testo else 9
             return {"punteggio": punteggio, "analisi_percorso": "analisi finta",
@@ -771,6 +771,27 @@ def test_sono_accesi_i_giri_di_sabia_e_di_firdaous():
     """Stefano, 7/12/2026: si cerca di nuovo per tutti e due."""
     from services import loop_giornaliero as L
     assert [b.codice for b in L.bersagli_accesi()] == ["sabia", "firdaous"]
+
+
+
+def test_il_messaggio_di_sabia_parla_da_area_manager_non_da_recruiter():
+    """Stefano, 16/12/2026: i messaggi per i contatti di Salvatore sembravano di
+    un selezionatore. Per lui il prompt dice chi firma; per Firdaous non cambia."""
+    import ai_helpers as A
+    blocco = A.istruzioni_mittente("Salvatore Sabia")
+    assert "area manager" in blocco and "NON da selezionatore" in blocco
+    assert A.istruzioni_mittente("Firdaous Filahi") == ""
+    assert A.istruzioni_mittente(None) == "" and A.istruzioni_mittente("") == ""
+    assert A.mittente_da_tipo("A") == "Salvatore Sabia"
+    assert A.mittente_da_tipo("B") == "Firdaous Filahi"
+
+
+def test_il_giro_passa_chi_firma_all_analisi():
+    from services import loop_giornaliero as L
+    assert L._gestore("A", L.SABIA) == "Salvatore Sabia"
+    assert L._gestore("A", L.FIRDAOUS) == "Firdaous Filahi"
+    import inspect
+    assert "mittente=_gestore(tipo, bersaglio)" in inspect.getsource(L)
 
 
 if __name__ == "__main__":
