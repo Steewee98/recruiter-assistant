@@ -779,7 +779,7 @@ def test_il_messaggio_di_sabia_parla_da_area_manager_non_da_recruiter():
     un selezionatore. Per lui il prompt dice chi firma; per Firdaous non cambia."""
     import ai_helpers as A
     blocco = A.istruzioni_mittente("Salvatore Sabia")
-    assert "area manager" in blocco and "NON da selezionatore" in blocco
+    assert "sono Salvatore Sabia" in blocco and "NON da selezionatore" in blocco
     assert A.istruzioni_mittente("Firdaous Filahi") == ""
     assert A.istruzioni_mittente(None) == "" and A.istruzioni_mittente("") == ""
     assert A.mittente_da_tipo("A") == "Salvatore Sabia"

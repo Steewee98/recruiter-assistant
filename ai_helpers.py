@@ -14,6 +14,13 @@ import logging
 # notturno si fermava con «l'AI non risponde» (errore 404 sul modello).
 CLAUDE_MODEL = "claude-sonnet-5-5"
 
+# Sonnet 5.5 ragiona prima di rispondere (thinking sempre acceso, non si spegne)
+# e il ragionamento consuma lo stesso max_tokens della risposta: con 1500 token
+# metà delle analisi uscivano troncate (JSON rotto, giro notturno interrotto) e
+# i messaggi rigenerati da 400 token rischiavano di arrivare tagliati a metà.
+# Si pagano solo i token usati davvero, quindi il tetto alto non costa di più.
+MAX_TOKENS_MINIMO = 8000
+
 logger = logging.getLogger(__name__)
 
 
@@ -33,17 +40,33 @@ def testo_risposta(risposta) -> str:
 # contatti di Salvatore suonavano da selezionatore («mi occupo di selezione»),
 # ma lui è un area manager che guida una squadra, non un recruiter. Firdaous
 # invece è davvero una recruiter: per lei le istruzioni restano quelle di prima.
+# 16/12/2026 (Stefano): i messaggi di Salvatore devono sempre puntare al
+# reclutamento e proporre una chiamata o un incontro, mai solo «restiamo in contatto».
 VOCI_MITTENTE = {
     "Salvatore Sabia": (
-        "Il messaggio lo scrive e lo firma in prima persona Salvatore Sabia, area manager "
-        "a Roma nella consulenza finanziaria: guida una squadra di consulenti finanziari e "
-        "scrive da manager e da collega con tanti anni di mestiere, NON da selezionatore. "
-        "Vietate le frasi da recruiter o da agenzia: «mi occupo di selezione», «seguo percorsi», "
-        "«cerco profili», «ricerca di profili», «opportunità» (di carriera, di lavoro o nel "
-        "settore), «confronto riservato», «posizione aperta». Proponi invece uno scambio tra "
-        "professionisti: come lavora oggi, il mestiere del consulente, un caffè o una chiacchierata "
-        "fra colleghi della piazza di Roma. Non nominare la sua rete o la sua banca. Del lei, "
-        "tono diretto e cordiale, niente trattino lungo."
+        "Il messaggio lo scrive e lo firma Salvatore Sabia, area manager a Roma nella consulenza "
+        "finanziaria, che guida una squadra di consulenti e vuole allargarla. Scrivi TUTTO in prima "
+        "persona singolare, con i verbi coniugati su di lui («guido», «sto allargando», «vorrei»): "
+        "mai frasi in terza persona su Salvatore. Si presenta con il suo nome («sono Salvatore Sabia») e "
+        "dice che guida una squadra di consulenti finanziari a Roma: NON si presenta con il titolo "
+        "(mai «sono area manager», «come area manager», «da area manager»). Scrive da manager che recluta per la propria "
+        "squadra, NON da selezionatore o da agenzia. Lo scopo è sempre il reclutamento: dire che sta "
+        "allargando la squadra e che ha pensato alla persona, poi chiudere SEMPRE con una proposta "
+        "concreta e cortese, una telefonata o un incontro (anche un caffè), lasciando libera la persona "
+        "(«se le fa piacere», «quando le è comodo»). Tono rispettoso e mai presuntuoso: non dare per "
+        "scontato che la persona sia interessata o che debba conoscerlo («credo possa interessarle», "
+        "«sono sicuro che», «non se ne pentirà»), non ripetere cifre o anni del suo percorso come "
+        "argomento. Vietati i messaggi che chiedono solo il collegamento o un generico «confronto tra "
+        "colleghi». Vietate le frasi da agenzia: «mi occupo di selezione», «seguo percorsi», «cerco "
+        "profili», «posizione aperta», «confronto riservato». Non nominare la sua rete o la sua banca "
+        "né quella della persona. Del lei, apertura «Buongiorno <nome>,», niente trattino lungo. "
+        "Aggancia il messaggio a un elemento concreto del profilo (il ruolo, il tipo di clientela, "
+        "il territorio), senza cifre, e varia attacco e chiusura: ogni persona riceve un messaggio "
+        "scritto per lei. Messaggio breve, senza firma in fondo. Esempio approvato da Stefano "
+        "(il tono giusto, da NON ricopiare parola per parola): «Buongiorno Francesco, sono "
+        "Salvatore Sabia. Guido una squadra di consulenti finanziari a Roma e vorrei farla "
+        "crescere con colleghi del mestiere, come lei. Se è disponibile, sarei lieto di "
+        "incontrarla per un caffè, nei tempi che preferisce.»"
     ),
 }
 
@@ -57,6 +80,28 @@ def istruzioni_mittente(mittente: str) -> str:
     """Il blocco da aggiungere al prompt; vuoto se per quel mittente non serve."""
     voce = VOCI_MITTENTE.get((mittente or "").strip())
     return f"\nCHI FIRMA IL MESSAGGIO: {voce}\n\n" if voce else ""
+
+
+_RIGA_CAMPO = re.compile(r'^(\s*"[\w]+"\s*:\s*")(.*)("\s*,?\s*)$')
+_RIGA_ELEMENTO = re.compile(r'^(\s*")(.*)("\s*,?\s*)$')   # elemento di una lista
+
+
+def ripara_json(testo: str) -> str:
+    """Protegge le virgolette doppie finite dentro un valore di testo.
+
+    Le risposte dell'analisi hanno un campo per riga: se dentro un messaggio
+    l'AI scrive "così", il JSON si rompe. Qui, riga per riga, le virgolette
+    interne al valore diventano \\" . Le righe che non sono «"campo": "testo"»
+    restano come sono.
+    """
+    righe = []
+    for riga in testo.splitlines():
+        m = _RIGA_CAMPO.match(riga) or _RIGA_ELEMENTO.match(riga)
+        if m:
+            interno = re.sub(r'(?<!\\)"', r'\\"', m.group(2))
+            riga = m.group(1) + interno + m.group(3)
+        righe.append(riga)
+    return "\n".join(righe)
 
 
 def get_client():
@@ -135,9 +180,12 @@ def _chiama_api(funzione: str, payload: dict):
 
     _log_payload(funzione, payload)
 
+    payload = {**payload, "max_tokens": max(payload["max_tokens"], MAX_TOKENS_MINIMO)}
     client = get_client()
     try:
         risposta = client.messages.create(**payload)
+        if getattr(risposta, "stop_reason", None) == "max_tokens":
+            logger.warning("[AI] %s → risposta troncata a %s token", funzione, payload["max_tokens"])
         return risposta
     except anthropic.APIStatusError as e:
         logger.error(
@@ -243,7 +291,8 @@ def analizza_profilo_linkedin(testo_profilo: str, tipo_profilo: str, impostazion
         f"{istruzioni_mittente(mittente or mittente_da_tipo(tipo_profilo))}"
         "PROFILO LINKEDIN:\n"
         f"{testo_profilo}\n\n"
-        "Fornisci la tua analisi ESCLUSIVAMENTE nel seguente formato JSON valido, senza testo aggiuntivo:\n"
+        "Fornisci la tua analisi ESCLUSIVAMENTE nel seguente formato JSON valido, senza testo aggiuntivo. "
+        "Dentro i testi non usare mai le virgolette doppie: per citare usa « ».\n"
         "{\n"
         '  "nome_contatto": "<nome e cognome della persona estratto dal testo, o null se non identificabile>",\n'
         '  "ruolo_attuale": "<ruolo/titolo professionale attuale estratto dal testo, o null>",\n'
@@ -265,17 +314,31 @@ def analizza_profilo_linkedin(testo_profilo: str, tipo_profilo: str, impostazion
         "max_tokens": 1500,
         "messages":   [{"role": "user", "content": clean_text(prompt)}],
     }
-    try:
-        risposta = _chiama_api("analizza_profilo_linkedin", payload)
-        testo = testo_risposta(risposta)
-        if testo.startswith("```"):
-            testo = testo.split("```")[1]
-            if testo.startswith("json"):
-                testo = testo[4:]
-        return json.loads(testo)
-    except Exception as e:
-        logger.error("[AI] analizza_profilo_linkedin fallita: %s", e)
-        raise
+    # Un JSON rotto (di solito una virgoletta doppia dentro un testo) capita di
+    # rado ma, nel giro notturno, un'analisi fallita interrompe l'intero giro:
+    # si riprova una volta sola, solo per quell'errore.
+    for tentativo in (1, 2):
+        try:
+            risposta = _chiama_api("analizza_profilo_linkedin", payload)
+            testo = testo_risposta(risposta)
+            if testo.startswith("```"):
+                testo = testo.split("```")[1]
+                if testo.startswith("json"):
+                    testo = testo[4:]
+            try:
+                return json.loads(testo)
+            except json.JSONDecodeError:
+                # Prima di spendere una seconda chiamata, prova a ripararlo
+                return json.loads(ripara_json(testo))
+        except json.JSONDecodeError as e:
+            if tentativo == 1:
+                logger.warning("[AI] analizza_profilo_linkedin: JSON non valido, riprovo una volta: %s", e)
+                continue
+            logger.error("[AI] analizza_profilo_linkedin fallita: %s", e)
+            raise
+        except Exception as e:
+            logger.error("[AI] analizza_profilo_linkedin fallita: %s", e)
+            raise
 
 
 def analizza_profilo_arricchito(
@@ -458,7 +521,8 @@ def analizza_profilo_linkedin_stream(
         f"{istruzioni_mittente(mittente or mittente_da_tipo(tipo_profilo))}"
         "PROFILO LINKEDIN:\n"
         f"{testo_profilo}\n\n"
-        "Fornisci la tua analisi ESCLUSIVAMENTE nel seguente formato JSON valido, senza testo aggiuntivo:\n"
+        "Fornisci la tua analisi ESCLUSIVAMENTE nel seguente formato JSON valido, senza testo aggiuntivo. "
+        "Dentro i testi non usare mai le virgolette doppie: per citare usa « ».\n"
         "{\n"
         '  "nome_contatto": "<nome e cognome, o null>",\n'
         '  "ruolo_attuale": "<ruolo/titolo professionale attuale, o null>",\n'
@@ -477,6 +541,7 @@ def analizza_profilo_linkedin_stream(
         "messages":   [{"role": "user", "content": clean_text(prompt)}],
     }
 
+    payload["max_tokens"] = max(payload["max_tokens"], MAX_TOKENS_MINIMO)
     client = get_client()
     testo_accumulato = ""
 
