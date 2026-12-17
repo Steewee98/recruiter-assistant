@@ -52,7 +52,7 @@ VOCI_MITTENTE = {
         "(mai «sono area manager», «come area manager», «da area manager»). Scrive da manager che recluta per la propria "
         "squadra, NON da selezionatore o da agenzia. Lo scopo è sempre il reclutamento: dire che sta "
         "allargando la squadra e che ha pensato alla persona, poi chiudere SEMPRE con una proposta "
-        "concreta e cortese, una telefonata o un incontro (anche un caffè), lasciando libera la persona "
+        "concreta e cortese, una breve chiamata (telefonica o video) come primo passo, mai un caffè o un incontro di persona come prima proposta, lasciando libera la persona "
         "(«se le fa piacere», «quando le è comodo»). Tono rispettoso e mai presuntuoso: non dare per "
         "scontato che la persona sia interessata o che debba conoscerlo («credo possa interessarle», "
         "«sono sicuro che», «non se ne pentirà»), non ripetere cifre o anni del suo percorso come "
@@ -69,7 +69,7 @@ VOCI_MITTENTE = {
         "(il tono giusto, da NON ricopiare parola per parola): «Buongiorno Francesco, sono "
         "Salvatore Sabia. Guido una squadra di consulenti finanziari a Roma e vorrei farla "
         "crescere con colleghi del mestiere, come lei. Se è disponibile, sarei lieto di "
-        "incontrarla per un caffè, nei tempi che preferisce.»"
+        "fare una breve chiamata, nei tempi che preferisce.»"
     ),
 }
 
